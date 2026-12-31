@@ -134,19 +134,18 @@ function linha(i){
   <div class="acts"><button data-ed="${esc(i.id)}">Editar</button><button data-del="${esc(i.id)}">Apagar</button></div></li>`;
 }
 function grafico(){
-  const dias={};
-  for(const i of itens.filter(i=>i.d<=hoje()).sort((a,b)=>a.d.localeCompare(b.d)))
-    dias[i.d]=(i.t==='e'?i.v:-i.v)+(dias[i.d]||0);
-  let s=0;const p=Object.entries(dias).map(([d,v])=>({t:Date.parse(d),d,s:s+=v}));
+  let s=0;
+  const p=itens.filter(i=>i.d<=hoje()).sort((a,b)=>a.d.localeCompare(b.d))
+    .map((i,k)=>({d:i.d,k:k+1,s:s+=i.t==='e'?i.v:-i.v}));
   if(!p.length)return '<p>Toque em + para fazer o primeiro lançamento.</p>';
+  p.unshift({k:0,s:0});
   const min=Math.min(0,...p.map(q=>q.s)),max=Math.max(0,...p.map(q=>q.s));
-  const t0=p[0].t,dt=p.at(-1).t-t0;
-  const x=q=>dt?6+(q.t-t0)/dt*288:150, y=v=>144-(v-min)/(max-min||1)*138;
+  const x=q=>6+q.k/(p.length-1)*288, y=v=>144-(v-min)/(max-min||1)*138;
   return `<div class="mu">Maior: ${brl(max)}</div><svg viewBox="0 0 300 150" preserveAspectRatio="none" role="img" aria-label="Gráfico do saldo">
   <line x1="0" x2="300" y1="${y(0)}" y2="${y(0)}" stroke="var(--ln)" stroke-dasharray="4"/>
   <polyline fill="none" stroke="var(--ac)" stroke-width="3" vector-effect="non-scaling-stroke" points="${p.map(q=>x(q)+','+y(q.s)).join(' ')}"/>
   ${p.map(q=>`<path d="M${x(q)} ${y(q.s)}h0" stroke="var(--ac)" stroke-width="9" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`).join('')}</svg>
-  <div class="mu">Menor: ${brl(min)}</div><div class="row mu"><span>${dataBR(p[0].d)}</span><span>${dataBR(p.at(-1).d)}</span></div>`;
+  <div class="mu">Menor: ${brl(min)}</div><div class="row mu"><span>Início</span><span>${dataBR(p.at(-1).d)}</span></div>`;
 }
 function desenhar(){
   const r=calcular(itens,hoje());
