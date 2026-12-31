@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meu Dinheiro</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#0f5c4d">
+<style>
+:root{--bg:#eef3f1;--card:#fff;--tx:#10201c;--mu:#4a5d57;--ln:#c5d3ce;--ac:#0f5c4d;--on:#fff;--in:#0a7a35;--out:#b3261e;--g:#1d4ed8;color-scheme:light}
+:root.dark{--bg:#0c1513;--card:#16231f;--tx:#eef6f3;--mu:#a9bdb6;--ln:#31453e;--ac:#5fd3b6;--on:#04201a;--in:#5ee08a;--out:#ff8a80;--g:#93b4ff;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:17px/1.4 system-ui,sans-serif;padding:0 16px 170px;max-width:560px;margin-inline:auto}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 0}
+h1{font-size:20px;margin:0}h2{font-size:18px;margin:24px 0 8px}
+button,input,select,.btn{font:inherit;color:inherit;min-height:52px;border:2px solid var(--ln);border-radius:12px;background:var(--card);padding:8px 14px}
+button,.btn{font-weight:600;cursor:pointer}
+.pri{background:var(--ac);border-color:var(--ac);color:var(--on)}
+.card{background:var(--card);border-radius:16px;padding:16px;margin-bottom:12px}
+.big{font-size:40px;font-weight:800;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.mu{color:var(--mu);font-size:15px}.in{color:var(--in)}.out{color:var(--out)}.g{color:var(--g)}
+svg{width:100%;height:150px;display:block;overflow:visible}
+ul{list-style:none;padding:0;margin:0}
+li{background:var(--card);border-radius:12px;padding:12px;margin-bottom:8px}
+.row{display:flex;justify-content:space-between;gap:12px}
+.row b{white-space:nowrap}
+.acts{display:flex;gap:8px;margin-top:8px}.acts>*{flex:1}
+li button{min-height:44px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;gap:8px;padding:10px;background:var(--card);border-top:2px solid var(--ln)}
+nav button{flex:1}nav [aria-current]{border-color:var(--ac);color:var(--ac)}
+#add{position:fixed;right:16px;bottom:88px;width:68px;height:68px;border-radius:50%;font-size:38px;padding:0;box-shadow:0 4px 12px #0006}
+#toast{position:fixed;left:16px;right:96px;bottom:92px;background:var(--tx);color:var(--bg);border-radius:12px;padding:8px 8px 8px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+[hidden]{display:none!important}
+dialog{width:min(94vw,520px);border:0;border-radius:18px;background:var(--bg);color:var(--tx);padding:16px}
+dialog::backdrop{background:#000a}
+label{display:block;font-weight:600;margin-top:12px}
+label input,label select{width:100%;margin-top:4px;font-weight:400}
+#valor{font-size:30px;font-weight:700}
+.seg{display:flex;gap:8px}.seg button{flex:1}
+.seg [aria-pressed=true]{background:var(--sel);border-color:var(--sel);color:var(--bg)}
+</style>
+</head>
+<body>
+<header><h1>Meu Dinheiro</h1><button id="tema" aria-label="Alternar modo escuro">🌓</button></header>
+
+<main id="inicio">
+  <div class="card">
+    <div class="mu">Saldo atual</div><div class="big" id="saldo"></div>
+    <div class="mu" id="futuro"></div>
+  </div>
+  <div class="card"><div class="mu">Gasto neste mês</div><div class="big out" id="gasto"></div></div>
+  <div class="card"><div class="mu">Saldo ao longo do tempo</div><div id="graf"></div></div>
+  <h2>Lançamentos</h2>
+  <ul id="lista"></ul>
+  <button id="mais" style="width:100%">Ver todos</button>
+</main>
+
+<main id="guardado" hidden>
+  <div class="card"><div class="mu">Total guardado</div><div class="big g" id="totalG"></div><div id="porLocal"></div></div>
+  <button class="pri" id="novoG" style="width:100%">Registrar valor guardado</button>
+  <h2>Registros</h2>
+  <ul id="listaG"></ul>
+</main>
+
+<div class="card" id="backup" style="margin-top:24px">
+  <b>Backup</b><div class="mu" id="ultimo"></div>
+  <div class="acts"><button id="exp">Exportar</button><button id="imp">Importar</button></div>
+  <input type="file" id="arq" accept=".json,application/json" hidden>
+</div>
+
+<button id="desf" style="width:100%" hidden>↶ Desfazer última ação</button>
+<div id="toast" role="status" hidden><span></span><button>Desfazer</button></div>
+<button class="pri" id="add" aria-label="Novo lançamento">+</button>
+<nav><button data-tela="inicio" aria-current="page">Início</button><button data-tela="guardado">Guardado</button></nav>
+
+<dialog id="dlg"><form id="form">
+  <h2 id="tit" style="margin-top:0"></h2>
+  <div class="seg" id="tipos">
+    <button type="button" data-t="s" style="--sel:var(--out)">− Saída</button>
+    <button type="button" data-t="e" style="--sel:var(--in)">+ Entrada</button>
+  </div>
+  <label>Valor (R$)<input id="valor" inputmode="numeric" autocomplete="off" placeholder="0,00" required></label>
+  <label id="lnome">Nome<input id="nome" maxlength="60"></label>
+  <label id="ldesc">Descrição (opcional)<input id="desc" maxlength="200"></label>
+  <label><span id="lcat"></span><select id="cat"></select></label>
+  <label>Data<input type="date" id="data" required></label>
+  <div class="acts"><button type="button" id="canc">Cancelar</button><button class="pri">Salvar</button></div>
+</form></dialog>
+
+<script>
+/*CALC*/
+function calcular(itens, hoje){
+  const r={saldo:0,gastoMes:0,guardado:0,futuros:0};
+  for(const i of itens){
+    if(i.d>hoje){r.futuros++;continue}
+    r.saldo += i.t==='e' ? i.v : -i.v;
+    if(i.t==='s' && i.d.slice(0,7)===hoje.slice(0,7)) r.gastoMes+=i.v;
+    if(i.t==='g') r.guardado+=i.v;
+  }
+  return r;
+}
+/*FIM*/
+const $=id=>document.getElementById(id), CHAVE='meuDinheiro.v1';
+const CATS={s:['Alimentação','Transporte','Moradia','Saúde','Estudos','Lazer','Compras','Assinaturas','Outros'],
+  e:['Salário','Freelance','Mesada','Presente','Saldo inicial','Outros'],
+  g:['Poupança','CDB','Tesouro Direto','Caixinha','Outros']};
+const brl=c=>(c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const hoje=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const dataBR=s=>s.split('-').reverse().join('/');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ler=(k,p)=>{try{return JSON.parse(localStorage.getItem(k))??p}catch{return p}};
+const valido=i=>i&&['e','s','g'].includes(i.t)&&Number.isInteger(i.v)&&i.v>0&&/^\d{4}-\d\d-\d\d$/.test(i.d)&&typeof i.id==='string';
+let itens=ler(CHAVE,[]), pilha=[], todos=false, edit=null, tipo='s', timer;
+
+function gravar(novos,msg){
+  try{localStorage.setItem(CHAVE,JSON.stringify(novos))}
+  catch{alert('Não consegui salvar. Verifique o espaço do celular.');return false}
+  if(msg){pilha.push(itens);if(pilha.length>20)pilha.shift();avisar(msg)}
+  itens=novos;desenhar();return true;
+}
+function avisar(m){
+  $('toast').firstChild.textContent=m;$('toast').hidden=false;
+  clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,6000);
+}
+function desfazer(){
+  if(!pilha.length)return;
+  if(gravar(pilha.pop())){$('toast').hidden=true;desenhar()}
+}
+function linha(i){
+  const g=i.t==='g', cls=g?'g':i.t==='e'?'in':'out';
+  return `<li><div class="row"><span>${esc(g?i.c:i.n)}</span><b class="${cls}">${i.t==='e'?'+':'−'} ${brl(i.v)}</b></div>
+  <div class="mu">${g?'Guardado':esc(i.c)}, ${dataBR(i.d)}${i.d>hoje()?' (agendado)':''}${i.desc?'<br>'+esc(i.desc):''}</div>
+  <div class="acts"><button data-ed="${esc(i.id)}">Editar</button><button data-del="${esc(i.id)}">Apagar</button></div></li>`;
+}
+function grafico(){
+  const dias={};
+  for(const i of itens.filter(i=>i.d<=hoje()).sort((a,b)=>a.d.localeCompare(b.d)))
+    dias[i.d]=(i.t==='e'?i.v:-i.v)+(dias[i.d]||0);
+  let s=0;const p=Object.entries(dias).map(([d,v])=>({t:Date.parse(d),d,s:s+=v}));
+  if(!p.length)return '<p>Toque em + para fazer o primeiro lançamento.</p>';
+  const min=Math.min(0,...p.map(q=>q.s)),max=Math.max(0,...p.map(q=>q.s));
+  const t0=p[0].t,dt=p.at(-1).t-t0;
+  const x=q=>dt?6+(q.t-t0)/dt*288:150, y=v=>144-(v-min)/(max-min||1)*138;
+  return `<div class="mu">Maior: ${brl(max)}</div><svg viewBox="0 0 300 150" preserveAspectRatio="none" role="img" aria-label="Gráfico do saldo">
+  <line x1="0" x2="300" y1="${y(0)}" y2="${y(0)}" stroke="var(--ln)" stroke-dasharray="4"/>
+  <polyline fill="none" stroke="var(--ac)" stroke-width="3" vector-effect="non-scaling-stroke" points="${p.map(q=>x(q)+','+y(q.s)).join(' ')}"/>
+  ${p.map(q=>`<path d="M${x(q)} ${y(q.s)}h0" stroke="var(--ac)" stroke-width="9" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`).join('')}</svg>
+  <div class="mu">Menor: ${brl(min)}</div><div class="row mu"><span>${dataBR(p[0].d)}</span><span>${dataBR(p.at(-1).d)}</span></div>`;
+}
+function desenhar(){
+  const r=calcular(itens,hoje());
+  $('saldo').textContent=brl(r.saldo);$('saldo').className='big'+(r.saldo<0?' out':'');
+  $('gasto').textContent=brl(r.gastoMes);$('totalG').textContent=brl(r.guardado);
+  $('futuro').textContent=r.futuros?`${r.futuros} lançamento(s) com data futura ainda não contam.`:'';
+  $('graf').innerHTML=grafico();
+  const ord=[...itens].reverse().sort((a,b)=>b.d.localeCompare(a.d));
+  $('lista').innerHTML=(todos?ord:ord.slice(0,5)).map(linha).join('')||'<li>Nada por aqui ainda.</li>';
+  $('mais').hidden=ord.length<=5;$('mais').textContent=todos?'Ver menos':'Ver todos';
+  const g=ord.filter(i=>i.t==='g'),soma={};
+  g.filter(i=>i.d<=hoje()).forEach(i=>soma[i.c]=(soma[i.c]||0)+i.v);
+  $('porLocal').innerHTML=Object.entries(soma).map(([k,v])=>`<div class="row"><span>${esc(k)}</span><b>${brl(v)}</b></div>`).join('');
+  $('listaG').innerHTML=g.map(linha).join('')||'<li>Nenhum valor guardado ainda.</li>';
+  $('desf').hidden=!pilha.length;
+  const u=ler(CHAVE+'.backup',null);
+  $('ultimo').textContent=u?'Último backup exportado em '+dataBR(u):'Você ainda não exportou um backup.';
+}
+function mudarTipo(t,cat){
+  tipo=t;const g=t==='g';
+  $('tipos').hidden=$('lnome').hidden=$('ldesc').hidden=g;
+  $('nome').required=!g;
+  $('lcat').textContent=g?'Onde guardei':'Categoria';
+  const l=CATS[t].includes(cat)||!cat?CATS[t]:[...CATS[t],cat];
+  $('cat').innerHTML=l.map(c=>`<option>${esc(c)}</option>`).join('');
+  if(cat)$('cat').value=cat;
+  document.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));
+}
+const centavos=()=>Number($('valor').value.replace(/\D/g,''));
+const mascara=c=>c?(c/100).toLocaleString('pt-BR',{minimumFractionDigits:2}):'';
+function abrir(t,i){
+  edit=i||null;$('form').reset();
+  mudarTipo(i?i.t:t,i&&i.c);
+  $('tit').textContent=tipo==='g'?(i?'Editar valor guardado':'Guardar dinheiro'):(i?'Editar lançamento':'Novo lançamento');
+  $('data').value=i?i.d:hoje();
+  if(i){$('valor').value=mascara(i.v);$('nome').value=i.n;$('desc').value=i.desc}
+  $('dlg').showModal();$('valor').focus();
+}
+$('valor').oninput=()=>$('valor').value=mascara(Math.min(centavos(),99999999999));
+$('form').onsubmit=ev=>{
+  ev.preventDefault();
+  const v=centavos(),g=tipo==='g';
+  if(!v)return alert('Digite um valor maior que zero.');
+  if(!g&&!$('nome').value.trim())return alert('Digite um nome.');
+  const i={id:edit?edit.id:Date.now().toString(36)+Math.random().toString(36).slice(2),t:tipo,v,
+    n:g?'Guardado':$('nome').value.trim(),desc:g?'':$('desc').value.trim(),c:$('cat').value,d:$('data').value};
+  if(gravar(edit?itens.map(x=>x.id===i.id?i:x):[...itens,i],edit?'Alteração salva':'Salvo'))$('dlg').close();
+};
+document.onclick=ev=>{
+  const b=ev.target.closest('button');if(!b)return;
+  const d=b.dataset;
+  if(d.t)mudarTipo(d.t);
+  if(d.ed)abrir(null,itens.find(i=>i.id===d.ed));
+  if(d.del)gravar(itens.filter(i=>i.id!==d.del),'Apagado');
+  if(d.tela){
+    $('inicio').hidden=d.tela!=='inicio';$('guardado').hidden=d.tela!=='guardado';
+    document.querySelectorAll('[data-tela]').forEach(n=>n===b?n.setAttribute('aria-current','page'):n.removeAttribute('aria-current'));
+    scrollTo(0,0);
+  }
+};
+$('add').onclick=()=>abrir('s');$('novoG').onclick=()=>abrir('g');
+$('canc').onclick=()=>$('dlg').close();
+$('mais').onclick=()=>{todos=!todos;desenhar()};
+$('desf').onclick=$('toast').lastChild.onclick=desfazer;
+$('exp').onclick=()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'meu-dinheiro',itens})],{type:'application/json'}));
+  a.download=`meu-dinheiro-backup-${hoje()}.json`;a.click();
+  localStorage.setItem(CHAVE+'.backup',JSON.stringify(hoje()));desenhar();
+};
+$('imp').onclick=()=>$('arq').click();
+$('arq').onchange=async()=>{
+  const f=$('arq').files[0];$('arq').value='';if(!f)return;
+  try{
+    const b=JSON.parse(await f.text());
+    if(b.app!=='meu-dinheiro'||!Array.isArray(b.itens)||!b.itens.every(valido))throw 0;
+    if(confirm(`Substituir os dados atuais pelos ${b.itens.length} lançamentos do backup?`))
+      gravar(b.itens.map(i=>({...i,n:i.n||'',c:i.c||'Outros',desc:i.desc||''})),'Backup importado');
+  }catch{alert('Este arquivo não é um backup válido do Meu Dinheiro.')}
+};
+function tema(escuro){document.documentElement.classList.toggle('dark',escuro)}
+tema(ler(CHAVE+'.escuro',matchMedia('(prefers-color-scheme: dark)').matches));
+$('tema').onclick=()=>{const e=!document.documentElement.classList.contains('dark');tema(e);localStorage.setItem(CHAVE+'.escuro',e)};
+document.addEventListener('visibilitychange',()=>document.hidden||desenhar());
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+navigator.storage?.persist?.();
+desenhar();
+</script>
+</body>
+</html>
