@@ -27,6 +27,7 @@ li{background:var(--card);border-radius:12px;padding:12px;margin-bottom:8px}
 .row b{white-space:nowrap}
 .acts{display:flex;gap:8px;margin-top:8px}.acts>*{flex:1}
 li button{min-height:44px}
+ul ul li{border:2px solid var(--ln)}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;gap:8px;padding:10px;background:var(--card);border-top:2px solid var(--ln)}
 nav button{flex:1}nav [aria-current]{border-color:var(--ac);color:var(--ac)}
 #add{position:fixed;right:16px;bottom:88px;width:68px;height:68px;border-radius:50%;font-size:38px;padding:0;box-shadow:0 4px 12px #0006}
@@ -46,6 +47,7 @@ label input,label select{width:100%;margin-top:4px;font-weight:400}
 <body>
 <header><h1>Meu Dinheiro</h1><button id="tema" aria-label="Alternar modo escuro">🌓</button></header>
 
+<div id="aviso" hidden style="position:sticky;top:0;z-index:2;background:#ffd54a;color:#000;border-radius:12px;padding:10px;margin-bottom:12px;font-weight:700"></div>
 <main id="inicio">
   <div class="card">
     <div class="mu">Saldo atual</div><div class="big" id="saldo"></div>
@@ -79,6 +81,9 @@ label input,label select{width:100%;margin-top:4px;font-weight:400}
   <input type="file" id="arq" accept=".json,application/json" hidden>
 </div>
 
+<div class="card"><b>Testar outra data</b><div class="mu">Nada feito no modo teste é salvo.</div>
+  <label>Data simulada<input type="date" id="sim"></label>
+  <button id="real" style="width:100%;margin-top:8px">Voltar para hoje</button></div>
 <button id="desf" style="width:100%" hidden>↶ Desfazer última ação</button>
 <div id="toast" role="status" hidden><span></span><button>Desfazer</button></div>
 <button class="pri" id="add" aria-label="Novo lançamento">+</button>
@@ -99,6 +104,14 @@ label input,label select{width:100%;margin-top:4px;font-weight:400}
   <label id="lvenc">Vencimento da fatura<input type="date" id="venc"></label>
   <label id="lparc">Parcelas (o valor acima é o total)<input id="parc" type="number" inputmode="numeric" min="1" max="60"></label>
   <div class="acts"><button type="button" id="canc">Cancelar</button><button class="pri">Salvar</button></div>
+</form></dialog>
+
+<dialog id="amo"><form id="fa">
+  <h2 style="margin-top:0">Amortizar parcelas</h2><div class="mu" id="ainfo"></div>
+  <label>Quantas parcelas pagar agora<input id="aqt" type="number" inputmode="numeric" min="1" required></label>
+  <label>Quais<select id="aponta"><option value="fim">As últimas</option><option value="ini">As próximas</option></select></label>
+  <label>Valor a pagar (mude se tiver desconto)<input id="avalor" inputmode="numeric" required></label>
+  <div class="acts"><button type="button" id="acanc">Cancelar</button><button class="pri">Pagar agora</button></div>
 </form></dialog>
 
 <script>
@@ -139,7 +152,8 @@ const CATS={s:['Alimentação','Transporte','Moradia','Saúde','Estudos','Lazer'
   e:['Salário','Freelance','Mesada','Presente','Saldo inicial','Outros'],
   g:['Poupança','CDB','Tesouro Direto','Caixinha','Outros']};
 const brl=c=>(c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-const hoje=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+let sim='';
+const hoje=()=>{if(sim)return sim;const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 const dataBR=s=>s.split('-').reverse().join('/');
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const ler=(k,p)=>{try{return JSON.parse(localStorage.getItem(k))??p}catch{return p}};
@@ -147,7 +161,7 @@ const valido=i=>i&&['e','s','g'].includes(i.t)&&Number.isInteger(i.v)&&i.v>0&&/^
 let itens=ler(CHAVE,[]), fixas=ler(CHAVE+'.fixas',[]), pilha=[], todos=false, edit=null, tipo='s', fixa=false, timer;
 
 function gravar(novos,msg,nf=fixas){
-  try{localStorage.setItem(CHAVE,JSON.stringify(novos));localStorage.setItem(CHAVE+'.fixas',JSON.stringify(nf))}
+  try{if(!sim){localStorage.setItem(CHAVE,JSON.stringify(novos));localStorage.setItem(CHAVE+'.fixas',JSON.stringify(nf))}}
   catch{alert('Não consegui salvar. Verifique o espaço do celular.');return false}
   if(msg){pilha.push([itens,fixas]);if(pilha.length>20)pilha.shift();avisar(msg)}
   itens=novos;fixas=nf;desenhar();return true;
@@ -164,8 +178,27 @@ function desfazer(){
 function linha(i){
   const g=i.t==='g', cls=g?'g':i.t==='e'?'in':'out';
   return `<li><div class="row"><span>${esc(g?i.c:i.n)}</span><b class="${cls}">${i.t==='e'?'+':'−'} ${brl(i.v)}</b></div>
-  <div class="mu">${g?'Guardado':esc(i.c)}, ${i.compra?'cartão: compra '+dataBR(i.compra)+', vence ':''}${dataBR(i.d)}${i.pago?' (paga em '+dataBR(i.pago)+')':quando(i)>hoje()?' (a vencer)':''}${i.desc?'<br>'+esc(i.desc):''}</div>
-  <div class="acts"><button data-ed="${esc(i.id)}">Editar</button><button data-del="${esc(i.id)}">Apagar</button>${i.t==='s'&&quando(i)>hoje()?`<button class="pri" data-pago="${esc(i.id)}">Marcar como paga</button>`:''}${i.grp?`<button data-grp="${esc(i.grp)}">Apagar todas as parcelas</button>`:''}</div></li>`;
+  <div class="mu">${g?'Guardado':esc(i.c)}, ${i.compra?'cartão: compra '+dataBR(i.compra)+', vence ':''}${dataBR(i.d)}${i.pago?' (paga em '+dataBR(i.pago)+(i.vo>i.v?', desconto de '+brl(i.vo-i.v):'')+')':quando(i)>hoje()?' (a vencer)':''}${i.desc?'<br>'+esc(i.desc):''}</div>
+  <div class="acts"><button data-ed="${esc(i.id)}">Editar</button><button data-del="${esc(i.id)}">Apagar</button>${i.t==='s'&&quando(i)>hoje()?`<button class="pri" data-pago="${esc(i.id)}">Marcar como paga</button>`:''}${i.pago?`<button data-desm="${esc(i.id)}">Desmarcar pagamento</button>`:''}</div></li>`;
+}
+const abertos=new Set();
+function grupoHTML(id,p){
+  const falta=p.filter(i=>quando(i)>hoje()), ab=abertos.has(id);
+  return `<li><div class="row"><span>${esc(p[0].n.replace(/ \(\d+\/\d+\)$/,''))} (${p.length} parcelas)</span><b class="out">− ${brl(somaV(p))}</b></div>
+  <div class="mu">${esc(p[0].c)}${p[0].compra?', compra em '+dataBR(p[0].compra):''}<br>${p.length-falta.length} paga(s), ${falta.length} a vencer${falta.length?`: faltam ${brl(somaV(falta))}, próxima em ${dataBR(falta[0].d)}`:''}</div>
+  <div class="acts">${falta.length?`<button class="pri" data-amo="${esc(id)}">Amortizar</button>`:''}<button data-ver="${esc(id)}">${ab?'Ocultar parcelas':'Ver parcelas'}</button><button data-grp="${esc(id)}">Apagar compra</button></div>
+  ${ab?`<ul style="margin-top:8px;padding-left:8px;border-left:4px solid var(--ln)">${p.map(linha).join('')}</ul>`:''}</li>`;
+}
+function entradas(ord,tudo){
+  const grupos={},l=[];
+  for(const i of ord){
+    if(i.grp)(grupos[i.grp]||=[]).push(i);
+    else if(tudo||quando(i)<=hoje())l.push({d:i.d,html:linha(i)});
+  }
+  for(const [id,p] of Object.entries(grupos)){
+    p.sort((a,b)=>a.d.localeCompare(b.d));l.push({d:p[0].compra||p[0].d,html:grupoHTML(id,p)});
+  }
+  return l.sort((a,b)=>b.d.localeCompare(a.d));
 }
 function grafico(){
   let s=0;
@@ -191,8 +224,9 @@ function desenhar(){
   $('listaF').innerHTML=fixas.map(f=>`<li><div class="row"><span>${esc(f.n)}</span><b>${brl(f.v)}</b></div><div class="mu">Todo dia ${+f.base.slice(8)}${f.ativa?'':' (pausada)'}</div><div class="acts"><button data-pausa="${esc(f.id)}">${f.ativa?'Pausar':'Reativar'}</button><button data-delf="${esc(f.id)}">Apagar</button></div></li>`).join('')||'<li>Nenhuma conta fixa.</li>';
   $('graf').innerHTML=grafico();
   const ord=[...itens].reverse().sort((a,b)=>b.d.localeCompare(a.d));
-  $('lista').innerHTML=(todos?ord:ord.filter(i=>quando(i)<=hoje()).slice(0,5)).map(linha).join('')||'<li>Nada por aqui ainda.</li>';
-  $('mais').hidden=ord.length<=5;$('mais').textContent=todos?'Ver menos':'Ver todos';
+  const curta=entradas(ord,false).slice(0,5), inteira=entradas(ord,true);
+  $('lista').innerHTML=(todos?inteira:curta).map(e=>e.html).join('')||'<li>Nada por aqui ainda.</li>';
+  $('mais').hidden=inteira.length===curta.length;$('mais').textContent=todos?'Ver menos':'Ver todos';
   const g=ord.filter(i=>i.t==='g'),soma={};
   g.filter(i=>i.d<=hoje()).forEach(i=>soma[i.c]=(soma[i.c]||0)+i.v);
   $('porLocal').innerHTML=Object.entries(soma).map(([k,v])=>`<div class="row"><span>${esc(k)}</span><b>${brl(v)}</b></div>`).join('');
@@ -253,6 +287,30 @@ $('form').onsubmit=ev=>{
   }else novos=[...itens,i];
   if(gravar(novos,edit?'Alteração salva':'Salvo'))$('dlg').close();
 };
+let grupo;
+const abertas=()=>itens.filter(i=>i.grp===grupo&&quando(i)>hoje()).sort((a,b)=>a.d.localeCompare(b.d));
+const somaV=l=>l.reduce((a,i)=>a+i.v,0);
+function escolhidas(){
+  const a=abertas(),n=Math.min(Math.max(Math.floor(+$('aqt').value)||0,0),a.length);
+  return $('aponta').value==='fim'?a.slice(a.length-n):a.slice(0,n);
+}
+function previa(){
+  const l=escolhidas();$('avalor').value=mascara(somaV(l));
+  $('ainfo').textContent=`Faltam ${abertas().length}. Escolhidas: ${l.length}, somando ${brl(somaV(l))}.`;
+}
+$('aqt').oninput=$('aponta').onchange=previa;
+$('avalor').oninput=()=>$('avalor').value=mascara(Number($('avalor').value.replace(/\D/g,'')));
+$('acanc').onclick=()=>$('amo').close();
+$('fa').onsubmit=ev=>{
+  ev.preventDefault();
+  const l=escolhidas(),cheio=somaV(l),pago=Number($('avalor').value.replace(/\D/g,''));
+  if(!l.length)return alert('Escolha ao menos 1 parcela.');
+  if(pago>cheio)return alert('O valor não pode ser maior que a soma das parcelas.');
+  let resto=pago;const m={};
+  l.forEach((i,k)=>{const v=k===l.length-1?resto:Math.round(pago*i.v/cheio);resto-=v;m[i.id]={...i,v,vo:i.v,pago:hoje()}});
+  if(Object.values(m).some(i=>i.v<1))return alert('Valor baixo demais.');
+  if(gravar(itens.map(i=>m[i.id]||i),'Parcelas amortizadas'))$('amo').close();
+};
 document.onclick=ev=>{
   const b=ev.target.closest('button');if(!b)return;
   const d=b.dataset;
@@ -268,6 +326,14 @@ document.onclick=ev=>{
     const g2=gerar(sem,nf,hoje());
     gravar(g2.itens,d.delf?'Conta apagada':liga?'Conta reativada':'Conta pausada',g2.fixas);
   }
+  if(d.amo){
+    grupo=d.amo;$('fa').reset();$('aqt').max=$('aqt').value=abertas().length;previa();$('amo').showModal();
+  }
+  if(d.desm)gravar(itens.map(i=>{
+    if(i.id!==d.desm)return i;
+    const m={...i,v:i.vo||i.v};delete m.pago;delete m.vo;return m;
+  }),'Pagamento desmarcado');
+  if(d.ver){abertos.has(d.ver)?abertos.delete(d.ver):abertos.add(d.ver);desenhar()}
   if(d.tela){
     document.querySelectorAll('main').forEach(m=>m.hidden=m.id!==d.tela);
     document.querySelectorAll('[data-tela]').forEach(n=>n===b?n.setAttribute('aria-current','page'):n.removeAttribute('aria-current'));
@@ -280,13 +346,22 @@ $('add').onclick=()=>abrir('s');$('novoG').onclick=()=>abrir('g');
 $('canc').onclick=()=>$('dlg').close();
 $('mais').onclick=()=>{todos=!todos;desenhar()};
 $('desf').onclick=$('toast').lastChild.onclick=desfazer;
+function simular(data){
+  sim=data;pilha=[];$('toast').hidden=true;
+  if(!sim){itens=ler(CHAVE,[]);fixas=ler(CHAVE+'.fixas',[]);$('sim').value=''}
+  $('aviso').hidden=!sim;$('aviso').textContent=sim?`MODO TESTE: hoje é ${dataBR(sim)}. Nada é salvo.`:'';
+  atualizar();
+}
+$('sim').onchange=()=>simular($('sim').value);
+$('real').onclick=()=>simular('');
 $('exp').onclick=()=>{
+  if(sim)return alert('Volte para hoje antes de exportar.');
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'meu-dinheiro',itens,fixas})],{type:'application/json'}));
   a.download=`meu-dinheiro-backup-${hoje()}.json`;a.click();
   localStorage.setItem(CHAVE+'.backup',JSON.stringify(hoje()));desenhar();
 };
-$('imp').onclick=()=>$('arq').click();
+$('imp').onclick=()=>sim?alert('Volte para hoje antes de importar.'):$('arq').click();
 $('arq').onchange=async()=>{
   const f=$('arq').files[0];$('arq').value='';if(!f)return;
   try{
